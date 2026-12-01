@@ -1,14 +1,32 @@
-# Release Notes — `v2.6.0`
+# Release Notes — `v2.7.0`
 
-**Release Title:** Real-Time Conversational Voice Agent & Audio-Reactive Speaker Orb (`v2.6.0`)  
-**Tag:** `v2.6.0`  
-**Previous Tag:** `v2.5.0`
+**Release Title:** Dual-Pane Live Extraction Showcase & Full-Stack Structured Logging (`v2.7.0`)  
+**Tag:** `v2.7.0`  
+**Previous Tag:** `v2.6.0`
 
-> **Combining Agentic RAG, Knowledge Graphs, Hybrid Vector-Graph Retrieval, Persistent Memory, and Real-Time Bidirectional Voice powered by Google ADK and Gemini Live.**
+> **Real-time Dual-Pane Document Extraction Showcase (synchronized document bounding-box highlights + live extracted page text) paired with full-stack structured JSONL logging and `X-Request-ID` correlation.**
 
 ---
 
-## What's New in `v2.6.0`
+## What's New in `v2.7.0`
+
+### 1. Dual-Pane Real-Time Extraction Showcase (`ExtractionShowcase.jsx`, `app/parsers.py`, `app/ingest.py`)
+- **Two-Stage Page Streaming**: During Step 1, `extract_from_pdf(..., on_page_update=...)` streams `144 DPI` PyMuPDF page PNGs and normalized `[0..1]` bounding boxes (`text`, `table`, `image`) page-by-page before refining each page's Markdown once Docling and Gemini Vision complete. Non-PDF formats stream as virtual pages.
+- **Authenticated Page Image Endpoint (`app/api.py`)**: Added `GET /ingest/preview/page/{document_id}/{page_num}` scoped to the owning JWT user.
+- **Synchronized Two-Pane Inspector (`IngestionTab.jsx`)**:
+  - **Left Pane (`Document Highlight`)**: Renders the page image with color-coded SVG bounding-box overlays, animated live scan beam, and clickable regions.
+  - **Right Pane (`Extracted Page Text`)**: Streams the extracted page text/Markdown with character/region counts, `Prev / Next` controls, `Auto-follow`, `Copy`, and click-to-highlight sync.
+
+### 2. Full-Stack Structured JSONL Logging & Diagnostics (`app/logging_config.py`, `frontend/src/utils/logger.js`)
+- **Correlated Rotating JSONL Logs**: `logs/app.jsonl` and `logs/errors.jsonl` capture every HTTP request (`X-Request-ID`, `duration_ms`), ADK tool call, Voice WebSocket lifecycle, and ingestion run with automatic secret redaction.
+- **Frontend Error Bridge**: Global `window.onerror` / `unhandledrejection`, `apiFetch` HTTP/network failures, and `useVoiceAgent` WebSocket/mic errors report to `POST /logs/client` and are queryable via `GET /logs/recent`.
+
+### 3. Documentation & Full-Screen E2E Media Refresh
+- Updated architecture diagrams (`docs/assets/ingestion_pipeline_architecture.svg`, `docs/assets/e2e_architecture.svg`), MkDocs guides (`ARCHITECTURE.md`, `INGESTION.md`, `FRONTEND.md`, `API.md`, `RELEASE_NOTES.md`), and re-recorded the full-screen (`1920×1080`) headful E2E walkthrough (`docs/adk_rag.mp4` and `docs/assets/adk_rag_demo.gif`).
+
+---
+
+## Previous Release: `v2.6.0`
 
 ### 1. Real-Time Conversational Voice Agent (`WS /ws/voice`)
 - **Google ADK Live Bidirectional Audio (`app/voice.py`, `app/api.py`)**: Added `@app.websocket("/ws/voice")` powered by `Runner.run_live`, `LiveRequestQueue`, and `StreamingMode.BIDI` using `gemini-3.1-flash-live-preview` (`VOICE_MODEL`) and `Aoede` (`VOICE_NAME`), with server-side VAD (`AutomaticActivityDetection(silence_duration_ms=450)`) and instant barge-in interruption.
