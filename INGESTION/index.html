@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -572,6 +572,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dual-pane-live-extraction-showcase-v270" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dual-Pane Live Extraction Showcase (v2.7.0)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#redundant-updated-file-upload-handling-v211" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -959,6 +970,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#dual-pane-live-extraction-showcase-v270" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Dual-Pane Live Extraction Showcase (v2.7.0)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#redundant-updated-file-upload-handling-v211" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1168,6 +1190,32 @@
 <hr />
 <h2 id="5-step-dual-ingestion-overview">5-Step Dual Ingestion Overview<a class="headerlink" href="#5-step-dual-ingestion-overview" title="Permanent link">&para;</a></h2>
 <p><img alt="5-Step Dual Ingestion Architecture" src="../assets/ingestion_pipeline_architecture.svg" /></p>
+<hr />
+<h2 id="dual-pane-live-extraction-showcase-v270">Dual-Pane Live Extraction Showcase (<code>v2.7.0</code>)<a class="headerlink" href="#dual-pane-live-extraction-showcase-v270" title="Permanent link">&para;</a></h2>
+<p>During <strong>Step 1</strong>, the <strong>Ingestion Pipeline</strong> tab (<code>IngestionTab.jsx</code> → <code>ExtractionShowcase.jsx</code>) opens a synchronized two-pane inspector:</p>
+<table>
+<thead>
+<tr>
+<th>Pane</th>
+<th>Component</th>
+<th>Real-Time Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Left Pane — Document Highlight</strong></td>
+<td><code>GET /ingest/preview/page/{document_id}/{page_num}</code> + <code>&lt;svg&gt;</code> overlay</td>
+<td>Renders each <code>144 DPI</code> PDF page PNG with color-coded bounding-box highlights (<strong>Cyan</strong> = Text, <strong>Purple</strong> = Table, <strong>Amber</strong> = Figure) and an animated scan beam while extracting (or clickable source blocks for non-PDFs).</td>
+</tr>
+<tr>
+<td><strong>Right Pane — Extracted Page Text</strong></td>
+<td><code>GET /ingest/progress</code> (<code>extraction_preview.pages</code>)</td>
+<td>Streams the extracted Markdown, tables, and character/region counts for the active page, with <code>Prev / Next</code> navigation, an <strong>Auto-follow</strong> toggle, <strong>Copy</strong>, and click-to-sync highlighting.</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="Dual-Pane Live Extraction Showcase" src="../assets/screenshots/04-ingestion-dual-pane-live-v270.png" /></p>
+<p><img alt="Dual-Pane Click-to-Sync Highlight" src="../assets/screenshots/04b-ingestion-dual-pane-sync-v270.png" /></p>
 <hr />
 <h2 id="redundant-updated-file-upload-handling-v211">Redundant &amp; Updated File Upload Handling (<code>v2.1.1</code>)<a class="headerlink" href="#redundant-updated-file-upload-handling-v211" title="Permanent link">&para;</a></h2>
 <p>After Step 2, <code>ingest_document</code> computes a normalized <strong>SHA-256 content fingerprint</strong> (<code>hashlib.sha256(re.sub(r"\s+", " ", text.strip()).encode("utf-8")).hexdigest()</code>) and calls <code>find_existing_user_document(...)</code> in <code>app/rag_store.py</code> to handle all three redundant/updated upload scenarios automatically:</p>

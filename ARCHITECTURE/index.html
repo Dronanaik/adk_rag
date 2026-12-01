@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -544,10 +544,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#1-end-to-end-system-architecture-v260" class="md-nav__link">
+  <a href="#1-end-to-end-system-architecture-v270" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. End-to-End System Architecture (v2.6.0)
+        1. End-to-End System Architecture (v2.7.0)
       
     </span>
   </a>
@@ -926,10 +926,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#1-end-to-end-system-architecture-v260" class="md-nav__link">
+  <a href="#1-end-to-end-system-architecture-v270" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. End-to-End System Architecture (v2.6.0)
+        1. End-to-End System Architecture (v2.7.0)
       
     </span>
   </a>
@@ -1122,7 +1122,7 @@
 </ul>
 </div>
 <hr />
-<h2 id="1-end-to-end-system-architecture-v260">1. End-to-End System Architecture (<code>v2.6.0</code>)<a class="headerlink" href="#1-end-to-end-system-architecture-v260" title="Permanent link">&para;</a></h2>
+<h2 id="1-end-to-end-system-architecture-v270">1. End-to-End System Architecture (<code>v2.7.0</code>)<a class="headerlink" href="#1-end-to-end-system-architecture-v270" title="Permanent link">&para;</a></h2>
 <p><img alt="ADK Agentic RAG End-to-End Architecture" src="../assets/e2e_architecture.svg" /></p>
 <hr />
 <h2 id="2-backend-module-architecture-app">2. Backend Module Architecture (<code>app/</code>)<a class="headerlink" href="#2-backend-module-architecture-app" title="Permanent link">&para;</a></h2>
@@ -1153,7 +1153,12 @@
 <tr>
 <td><strong>Format Parsers</strong></td>
 <td><code>app/parsers.py</code></td>
-<td>Dispatches uploaded files by extension (<code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.txt</code>, <code>.md</code>, <code>.csv</code>, <code>.json</code>, <code>.xml</code>, <code>.html</code>, <code>.log</code>) to specialized text extractors.</td>
+<td>Dispatches uploaded files by extension (<code>.pdf</code>, <code>.docx</code>, <code>.xlsx</code>, <code>.xls</code>, <code>.pptx</code>, <code>.txt</code>, <code>.md</code>, <code>.csv</code>, <code>.json</code>, <code>.xml</code>, <code>.html</code>, <code>.log</code>) to specialized text extractors and streams per-page PNG renders + <code>[0..1]</code> bounding boxes (<code>_extract_pdf_page_visual_payload</code>) during live ingestion.</td>
+</tr>
+<tr>
+<td><strong>Structured Logging</strong></td>
+<td><code>app/logging_config.py</code></td>
+<td>Provides <code>contextvars</code> correlation (<code>request_id</code>, <code>user_id</code>, <code>session_id</code>, <code>channel</code>), secret redaction, and rotating JSONL logs (<code>logs/app.jsonl</code>, <code>logs/errors.jsonl</code>) queryable via <code>GET /logs/recent</code>.</td>
 </tr>
 <tr>
 <td><strong>Semantic Chunker</strong></td>
@@ -1244,8 +1249,10 @@
     UI-&gt;&gt;API: POST /documents/upload (multipart file + Bearer JWT)
     API-&gt;&gt;Ingest: asyncio.to_thread(ingest_document)
 
-    Note over Ingest: Step 1 — Text Extraction
-    Ingest-&gt;&gt;Ingest: parse_file(file_path) -&gt; raw text
+    Note over Ingest: Step 1 — Live Dual-Pane Extraction
+    Ingest-&gt;&gt;Ingest: PyMuPDF page PNG + bbox stream -&gt; _ingestion_progress
+    UI-&gt;&gt;API: GET /ingest/preview/page/{doc_id}/{page_num}
+    Ingest-&gt;&gt;Ingest: Docling + Gemini Vision reconciliation -&gt; extracted Markdown
 
     Note over Ingest: Step 2 — Semantic Chunking
     Ingest-&gt;&gt;Ingest: chunk_text(text, size=1200, overlap=200)

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1087,7 +1087,7 @@
     Header --&gt; T0["SettingsTab.jsx (Minimalist Env Variables, Info Icon Links &amp; Save &amp; Continue)"]
     Header --&gt; T6["EvaluationTab.jsx (LangSmith + Gemini 2.5 Flash Judge)"]
     Tabs --&gt; T1["1. UploadTab.jsx (Drag &amp; Drop Multi-File Upload)"]
-    Tabs --&gt; T2["2. IngestionTab.jsx (Live 5-Step Progress &amp; DB Metrics)"]
+    Tabs --&gt; T2["2. IngestionTab.jsx (Live 5-Step Progress &amp; Dual-Pane ExtractionShowcase)"]
     Tabs --&gt; T3["3. DocumentsTab.jsx (Document List, Single Delete &amp; Delete All Modal)"]
     Tabs --&gt; T4["4. ChatTab.jsx + ChatMessage.jsx (Agentic Chat with Icon-Only Send &amp; Citations)"]
     Tabs --&gt; T5["5. GraphTab.jsx (Interactive SVG Neo4j Knowledge Graph)"]</code></pre>
@@ -1128,9 +1128,9 @@
 <td>Multi-file drag-and-drop and browser file selector supporting 13 document formats, with a numbered file queue, <strong>Raw File Preview Modal</strong> (client-side text preview, embedded PDF viewer, and fast backend extraction via <code>POST /documents/preview-raw</code> for <code>.docx</code>, <code>.xlsx</code>/<code>.xls</code>, and <code>.pptx</code>), <code>+ Add More Files</code>, <code>Clear All</code>, individual file removal, and automatic redirection to the <strong>Ingestion Pipeline</strong> tab when batch ingestion begins.</td>
 </tr>
 <tr>
-<td><strong>Ingestion Pipeline Tab</strong></td>
-<td><code>IngestionTab.jsx</code></td>
-<td>Polls <code>GET /ingest/progress</code> every <code>450ms</code> during single or multi-document uploads, displaying <code>Selected Document X of Y • Step S of 5 • &lt;Step Name&gt;</code> as the progress bar runs for each document, and summarizing total documents ingested (<code>All 5 Pipeline Steps Completed Successfully (Y Documents Ingested)</code>) with per-file metrics upon completion.</td>
+<td><strong>Ingestion Pipeline Tab (<code>v2.7.0</code>)</strong></td>
+<td><code>IngestionTab.jsx</code> &amp; <code>ExtractionShowcase.jsx</code></td>
+<td>Polls <code>GET /ingest/progress</code> every <code>450ms</code> during uploads, rendering the <strong>Dual-Pane Live Extraction Showcase</strong> (left: <code>Document Highlight</code> with SVG bounding boxes over page PNGs; right: <code>Extracted Page Text</code> with <code>Auto-follow</code> and click-to-sync) alongside the 5-step progress bar and per-file Neo4j/Neon metrics.</td>
 </tr>
 <tr>
 <td><strong>Documents Tab (<code>v2.4.1</code>)</strong></td>

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -1993,9 +1993,15 @@
 </tr>
 <tr>
 <td><strong>Ingestion</strong></td>
-<td><code>GET /ingest/status</code>, <code>GET /ingest/progress</code>, <code>POST /documents/upload</code></td>
+<td><code>GET /ingest/status</code>, <code>GET /ingest/progress</code>, <code>GET /ingest/preview/page/{id}/{n}</code>, <code>POST /documents/upload</code></td>
 <td>JWT</td>
-<td>5-step dual ingestion &amp; 450ms telemetry</td>
+<td>5-step dual ingestion, 450ms telemetry &amp; live page PNGs</td>
+</tr>
+<tr>
+<td><strong>Observability</strong></td>
+<td><code>POST /logs/client</code>, <code>GET /logs/recent</code></td>
+<td>Public / JWT</td>
+<td>Frontend error bridge &amp; <code>X-Request-ID</code> JSONL log query</td>
 </tr>
 <tr>
 <td><strong>Documents</strong></td>
