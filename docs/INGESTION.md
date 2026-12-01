@@ -25,6 +25,21 @@ The 5-step dual ingestion pipeline converts raw uploaded files into both **searc
 
 ---
 
+## Dual-Pane Live Extraction Showcase (`v2.7.0`)
+
+During **Step 1**, the **Ingestion Pipeline** tab (`IngestionTab.jsx` → `ExtractionShowcase.jsx`) opens a synchronized two-pane inspector:
+
+| Pane | Component | Real-Time Behavior |
+|------|-----------|--------------------|
+| **Left Pane — Document Highlight** | `GET /ingest/preview/page/{document_id}/{page_num}` + `<svg>` overlay | Renders each `144 DPI` PDF page PNG with color-coded bounding-box highlights (**Cyan** = Text, **Purple** = Table, **Amber** = Figure) and an animated scan beam while extracting (or clickable source blocks for non-PDFs). |
+| **Right Pane — Extracted Page Text** | `GET /ingest/progress` (`extraction_preview.pages`) | Streams the extracted Markdown, tables, and character/region counts for the active page, with `Prev / Next` navigation, an **Auto-follow** toggle, **Copy**, and click-to-sync highlighting. |
+
+![Dual-Pane Live Extraction Showcase](assets/screenshots/04-ingestion-dual-pane-live-v270.png)
+
+![Dual-Pane Click-to-Sync Highlight](assets/screenshots/04b-ingestion-dual-pane-sync-v270.png)
+
+---
+
 ## Redundant & Updated File Upload Handling (`v2.1.1`)
 
 After Step 2, `ingest_document` computes a normalized **SHA-256 content fingerprint** (`hashlib.sha256(re.sub(r"\s+", " ", text.strip()).encode("utf-8")).hexdigest()`) and calls `find_existing_user_document(...)` in `app/rag_store.py` to handle all three redundant/updated upload scenarios automatically:

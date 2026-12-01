@@ -15,6 +15,7 @@ import {
   Clock,
 } from 'lucide-react'
 import { getIngestProgress, getIngestStatus } from '../api.js'
+import ExtractionShowcase from './ExtractionShowcase.jsx'
 import styles from './IngestionTab.module.css'
 
 const PIPELINE_STEPS = [
@@ -211,6 +212,13 @@ export default function IngestionTab({ uploadState }) {
             />
           </div>
         </div>
+      )}
+
+      {activeProgress?.extraction_preview?.pages?.length > 0 && (
+        <ExtractionShowcase
+          extractionPreview={activeProgress.extraction_preview}
+          isUploading={isUploading}
+        />
       )}
 
       {isError && (

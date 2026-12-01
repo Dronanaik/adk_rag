@@ -5,6 +5,7 @@ import io
 import logging
 from pathlib import Path
 import re
+from collections.abc import Callable
 from typing import Any
 
 import pymupdf as fitz
@@ -476,12 +477,189 @@ def _append_missing_figure_transcriptions(text: str, file_path: str) -> str:
     return "\n\n".join(figure_blocks)
 
 
-def extract_from_pdf(file_path: str) -> str:
+def _extract_pdf_page_visual_payload(
+    page: fitz.Page,
+    page_num: int,
+    total_pages: int,
+) -> tuple[dict[str, Any], bytes]:
+    """
+    Render a PDF page to PNG bytes and extract normalized [0..1] bounding boxes
+    for text, table, and image blocks so the frontend can highlight regions live.
+    """
+    pix = page.get_pixmap(dpi=144, alpha=False)
+    png_bytes = pix.tobytes("png")
+
+    rect = page.rect
+    w = max(float(rect.width), 1.0)
+    h = max(float(rect.height), 1.0)
+
+    def _norm_bbox(raw_bbox: tuple[float, float, float, float]) -> list[float]:
+        x0, y0, x1, y1 = raw_bbox
+        return [
+            round(max(0.0, min(1.0, x0 / w)), 4),
+            round(max(0.0, min(1.0, y0 / h)), 4),
+            round(max(0.0, min(1.0, x1 / w)), 4),
+            round(max(0.0, min(1.0, y1 / h)), 4),
+        ]
+
+    blocks: list[dict[str, Any]] = []
+    text_dict = page.get_text("dict", sort=True)
+    for idx, blk in enumerate(text_dict.get("blocks", [])):
+        if len(blocks) >= 60:
+            break
+        raw_bbox = blk.get("bbox")
+        if not raw_bbox or len(raw_bbox) != 4:
+            continue
+        blk_type = blk.get("type", 0)
+        if blk_type == 1:
+            blocks.append(
+                {
+                    "id": f"p{page_num}-b{idx}",
+                    "kind": "image",
+                    "bbox": _norm_bbox(raw_bbox),
+                    "preview": "[Embedded Figure / Image]",
+                }
+            )
+            continue
+
+        lines_text: list[str] = []
+        for line in blk.get("lines", []):
+            span_txt = "".join(span.get("text", "") for span in line.get("spans", []))
+            if span_txt.strip():
+                lines_text.append(span_txt.strip())
+        joined = " ".join(lines_text).strip()
+        if not joined:
+            continue
+        blocks.append(
+            {
+                "id": f"p{page_num}-b{idx}",
+                "kind": "text",
+                "bbox": _norm_bbox(raw_bbox),
+                "preview": joined[:240],
+            }
+        )
+
+    try:
+        table_finder = page.find_tables()
+        for t_idx, table in enumerate(getattr(table_finder, "tables", []) or []):
+            t_bbox = getattr(table, "bbox", None)
+            if t_bbox and len(t_bbox) == 4:
+                blocks.append(
+                    {
+                        "id": f"p{page_num}-t{t_idx}",
+                        "kind": "table",
+                        "bbox": _norm_bbox(t_bbox),
+                        "preview": f"[Detected Table {t_idx + 1}]",
+                    }
+                )
+    except Exception:
+        pass
+
+    raw_text = (page.get_text("text", sort=True) or "").strip()
+    payload = {
+        "page_num": page_num,
+        "total_pages": total_pages,
+        "status": "extracting",
+        "has_image": True,
+        "blocks": blocks,
+        "extracted_markdown": raw_text,
+        "char_count": len(raw_text),
+    }
+    return payload, png_bytes
+
+
+def _split_pymupdf_pages(pymupdf_md: str) -> dict[int, str]:
+    """Parse `## [Page N]` sections from `_extract_pdf_pymupdf_lossless` output."""
+    if not pymupdf_md:
+        return {}
+    sections: dict[int, str] = {}
+    matches = list(re.finditer(r"^## \[Page (\d+)\]\s*$", pymupdf_md, flags=re.MULTILINE))
+    for i, match in enumerate(matches):
+        page_num = int(match.group(1))
+        start = match.end()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(pymupdf_md)
+        sections[page_num] = pymupdf_md[start:end].strip()
+    return sections
+
+
+def _emit_virtual_pages(
+    text: str,
+    on_page_update: Callable[[dict[str, Any], bytes | None], None],
+    chunk_chars: int = 2400,
+) -> None:
+    """
+    Group non-PDF extracted text into virtual pages so the dual-pane showcase
+    works uniformly for DOCX, PPTX, XLSX, TXT, MD, CSV, and HTML files.
+    """
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return
+
+    paragraphs = [p.strip() for p in re.split(r"\n{2,}", cleaned) if p.strip()]
+    pages: list[list[str]] = []
+    current: list[str] = []
+    current_len = 0
+
+    for para in paragraphs:
+        if current and current_len + len(para) > chunk_chars:
+            pages.append(current)
+            current = [para]
+            current_len = len(para)
+        else:
+            current.append(para)
+            current_len += len(para) + 2
+    if current:
+        pages.append(current)
+
+    total_pages = max(1, len(pages))
+    for page_idx, para_list in enumerate(pages, start=1):
+        page_md = "\n\n".join(para_list)
+        blocks = [
+            {
+                "id": f"p{page_idx}-b{b_idx}",
+                "kind": "table" if para.startswith("|") else "text",
+                "bbox": None,
+                "preview": para[:280],
+            }
+            for b_idx, para in enumerate(para_list[:40])
+        ]
+        on_page_update(
+            {
+                "page_num": page_idx,
+                "total_pages": total_pages,
+                "status": "done",
+                "has_image": False,
+                "blocks": blocks,
+                "extracted_markdown": page_md,
+                "char_count": len(page_md),
+            },
+            None,
+        )
+
+
+def extract_from_pdf(
+    file_path: str,
+    on_page_update: Callable[[dict[str, Any], bytes | None], None] | None = None,
+) -> str:
     """
     Extract text, tables, and embedded figures/diagrams from PDF using Docling
     layout-aware Markdown conversion + Gemini Vision, reconciled with lossless
     PyMuPDF page & table extraction so zero content is lost.
     """
+    page_payloads: dict[int, dict[str, Any]] = {}
+    if on_page_update is not None:
+        try:
+            with fitz.open(file_path) as document:
+                total_pages = len(document)
+                for page_number, page in enumerate(document, start=1):
+                    payload, png_bytes = _extract_pdf_page_visual_payload(
+                        page, page_number, total_pages
+                    )
+                    page_payloads[page_number] = payload
+                    on_page_update(payload, png_bytes)
+        except Exception:
+            logger.debug("Live PDF visual pre-pass failed for %s", file_path, exc_info=True)
+
     docling_md = extract_with_docling(file_path)
     pymupdf_md = _extract_pdf_pymupdf_lossless(file_path)
 
@@ -511,9 +689,23 @@ def extract_from_pdf(file_path: str) -> str:
             if missing_pages
             else docling_md
         )
-        return _append_missing_figure_transcriptions(combined, file_path)
+        final_text = _append_missing_figure_transcriptions(combined, file_path)
+    else:
+        final_text = _append_missing_figure_transcriptions(docling_md or pymupdf_md, file_path)
 
-    return _append_missing_figure_transcriptions(docling_md or pymupdf_md, file_path)
+    if on_page_update is not None and page_payloads:
+        per_page_md = _split_pymupdf_pages(pymupdf_md)
+        for page_num, payload in sorted(page_payloads.items()):
+            refined = per_page_md.get(page_num) or payload.get("extracted_markdown", "")
+            updated = {
+                **payload,
+                "status": "done",
+                "extracted_markdown": refined,
+                "char_count": len(refined),
+            }
+            on_page_update(updated, None)
+
+    return final_text
 
 
 def _extract_docx_native_lossless(file_path: str) -> str:
@@ -757,7 +949,10 @@ def extract_from_html(file_path: str) -> str:
     return parsed or raw_html
 
 
-def extract_text(file_path: str) -> str:
+def extract_text(
+    file_path: str,
+    on_page_update: Callable[[dict[str, Any], bytes | None], None] | None = None,
+) -> str:
     """
     Extract lossless structured text and Markdown tables based on file extension.
 
@@ -773,37 +968,37 @@ def extract_text(file_path: str) -> str:
     extension = Path(file_path).suffix.lower()
 
     if extension == ".pdf":
-        return extract_from_pdf(file_path)
+        return extract_from_pdf(file_path, on_page_update=on_page_update)
 
     if extension == ".docx":
-        return extract_from_docx(file_path)
-
-    if extension in {".xlsx", ".xls"}:
-        return extract_from_xlsx(file_path)
-
-    if extension == ".pptx":
-        return extract_from_pptx(file_path)
-
-    if extension in {".html", ".htm"}:
-        return extract_from_html(file_path)
-
-    if extension == ".csv":
-        return extract_from_csv(file_path)
-
-    if extension in {
+        extracted = extract_from_docx(file_path)
+    elif extension in {".xlsx", ".xls"}:
+        extracted = extract_from_xlsx(file_path)
+    elif extension == ".pptx":
+        extracted = extract_from_pptx(file_path)
+    elif extension in {".html", ".htm"}:
+        extracted = extract_from_html(file_path)
+    elif extension == ".csv":
+        extracted = extract_from_csv(file_path)
+    elif extension in {
         ".txt",
         ".md",
         ".json",
         ".xml",
         ".log",
     }:
-        return extract_from_text(file_path)
+        extracted = extract_from_text(file_path)
+    else:
+        raise ValueError(
+            f"Unsupported file type: '{extension}'. "
+            "Supported types: .pdf, .docx, .xlsx, .xls, .pptx, "
+            ".txt, .md, .csv, .json, .xml, .html, .htm, .log"
+        )
 
-    raise ValueError(
-        f"Unsupported file type: '{extension}'. "
-        "Supported types: .pdf, .docx, .xlsx, .xls, .pptx, "
-        ".txt, .md, .csv, .json, .xml, .html, .htm, .log"
-    )
+    if on_page_update is not None:
+        _emit_virtual_pages(extracted, on_page_update)
+
+    return extracted
 
 
 def extract_preview_text(file_path: str) -> str:

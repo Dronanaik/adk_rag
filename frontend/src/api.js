@@ -348,3 +348,21 @@ export async function runEvaluation(payload, userId) {
 export async function getEvalRuns(userId) {
   return apiFetch('/evals/runs', {}, userId)
 }
+
+export async function fetchExtractionPageBlob(documentId, pageNum) {
+  const { token } = getStoredAuth()
+  const headers = {}
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(
+    `${BASE_URL}/ingest/preview/page/${encodeURIComponent(documentId)}/${pageNum}`,
+    { headers }
+  )
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`)
+  }
+  const blob = await response.blob()
+  return URL.createObjectURL(blob)
+}
