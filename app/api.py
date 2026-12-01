@@ -9,7 +9,7 @@ import uuid
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from google.genai import types
@@ -46,7 +46,7 @@ from app.graph_store import (
     reset_neo4j_schema_flag,
     search_knowledge_graph,
 )
-from app.ingest import get_ingestion_progress, ingest_document
+from app.ingest import get_extraction_page_image, get_ingestion_progress, ingest_document
 from app.memory_store import (
     NeonMemoryService,
     NeonSessionService,
@@ -112,7 +112,7 @@ app = FastAPI(
         "Hybrid Agentic RAG & Knowledge Graph platform powered by Google ADK, "
         "Gemini, Neon PostgreSQL (pgvector), and Neo4j."
     ),
-    version="2.6.0",
+    version="2.7.0",
     lifespan=lifespan,
 )
 
@@ -433,6 +433,30 @@ async def ingest_progress(
     Return real-time step-by-step ingestion progress (Steps 1..5) for the current user.
     """
     return get_ingestion_progress(current_user["user_id"])
+
+
+@app.get("/ingest/preview/page/{document_id}/{page_num}")
+async def ingest_preview_page(
+    document_id: str,
+    page_num: int,
+    current_user: dict = Depends(get_current_user),
+):
+    """
+    Return the rendered PNG image of a document page for the live dual-pane
+    extraction showcase. Only accessible by the owning user.
+    """
+    if page_num < 1:
+        raise HTTPException(status_code=400, detail="Page number must be >= 1.")
+
+    png_bytes = get_extraction_page_image(current_user["user_id"], document_id, page_num)
+    if png_bytes is None:
+        raise HTTPException(status_code=404, detail="Page preview not found.")
+
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=300"},
+    )
 
 
 def _save_validated_temp_upload(file: UploadFile) -> tuple[str, str, str]:

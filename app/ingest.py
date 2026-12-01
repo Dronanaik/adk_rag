@@ -1,5 +1,6 @@
 import hashlib
 import logging
+from pathlib import Path
 import re
 import time
 import uuid
@@ -21,6 +22,73 @@ logger = logging.getLogger(__name__)
 
 # In-memory live progress state per user_id
 _ingestion_progress: dict[str, dict[str, Any]] = {}
+# Bounded per-user rendered page PNG cache: {user_id: {document_id: {page_num: png_bytes}}}
+_page_preview_cache: dict[str, dict[str, dict[int, bytes]]] = {}
+
+
+def get_extraction_page_image(user_id: str, document_id: str, page_num: int) -> bytes | None:
+    """Return rendered PNG bytes for a recently extracted document page."""
+    return _page_preview_cache.get(user_id, {}).get(document_id, {}).get(page_num)
+
+
+def _init_extraction_preview(user_id: str, document_id: str, filename: str) -> None:
+    """Reset per-user page preview cache and initialize extraction_preview state."""
+    _page_preview_cache[user_id] = {document_id: {}}
+    ext = Path(filename).suffix.lower().lstrip(".") or "txt"
+    prev = _ingestion_progress.get(user_id, {})
+    prev["document_id"] = document_id
+    prev["extraction_preview"] = {
+        "document_id": document_id,
+        "filename": filename,
+        "file_type": ext,
+        "total_pages": 0,
+        "active_page": 1,
+        "pages": [],
+    }
+    _ingestion_progress[user_id] = prev
+
+
+def _record_extraction_page_update(
+    user_id: str,
+    document_id: str,
+    filename: str,
+    page_payload: dict[str, Any],
+    png_bytes: bytes | None,
+) -> None:
+    """Update live extraction_preview state and cache page PNGs during Step 1."""
+    page_num = int(page_payload.get("page_num", 1))
+    total_pages = int(page_payload.get("total_pages", 1))
+
+    if png_bytes is not None:
+        user_cache = _page_preview_cache.setdefault(user_id, {})
+        if document_id not in user_cache:
+            user_cache.clear()
+            user_cache[document_id] = {}
+        user_cache[document_id][page_num] = png_bytes
+
+    progress = _ingestion_progress.get(user_id)
+    if not progress:
+        return
+
+    preview = dict(progress.get("extraction_preview") or {})
+    pages_list = list(preview.get("pages") or [])
+    by_num = {int(p["page_num"]): p for p in pages_list if "page_num" in p}
+    by_num[page_num] = page_payload
+
+    preview["document_id"] = document_id
+    preview["filename"] = filename
+    preview["file_type"] = Path(filename).suffix.lower().lstrip(".") or preview.get("file_type", "txt")
+    preview["total_pages"] = max(total_pages, len(by_num))
+    preview["active_page"] = page_num
+    preview["pages"] = [by_num[k] for k in sorted(by_num.keys())]
+
+    progress["document_id"] = document_id
+    progress["extraction_preview"] = preview
+    progress["updated_at"] = time.time()
+    if page_payload.get("status") == "extracting":
+        progress["message"] = (
+            f"Extracting page {page_num} of {preview['total_pages']} from {filename}…"
+        )
 
 
 def _update_progress(
@@ -49,6 +117,8 @@ def _update_progress(
         "doc_index": doc_index if doc_index is not None else prev.get("doc_index", 1),
         "total_docs": total_docs if total_docs is not None else prev.get("total_docs", 1),
         "step_outputs": merged_outputs,
+        "document_id": prev.get("document_id", ""),
+        "extraction_preview": prev.get("extraction_preview"),
         "updated_at": time.time(),
     }
 
@@ -107,6 +177,7 @@ def ingest_document(
         )
         try:
             # ── Step 1: Lossless Docling & Format-Aware Extraction ──
+            _init_extraction_preview(user_id, document_id, safe_filename)
             _update_progress(
                 user_id,
                 state="running",
@@ -115,7 +186,12 @@ def ingest_document(
                 message=f"Extracting layout-aware Markdown, tables & text from {safe_filename}…",
                 filename=safe_filename,
             )
-            text = extract_text(file_path)
+            text = extract_text(
+                file_path,
+                on_page_update=lambda payload, png: _record_extraction_page_update(
+                    user_id, document_id, safe_filename, payload, png
+                ),
+            )
 
             if not text.strip():
                 raise ValueError("No readable text was found in the document.")

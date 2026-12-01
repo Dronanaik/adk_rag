@@ -48,7 +48,7 @@ The **ADK Agentic RAG + Knowledge Graph** platform is engineered as a modular, m
 
 ---
 
-## 1. End-to-End System Architecture (`v2.6.0`)
+## 1. End-to-End System Architecture (`v2.7.0`)
 
 ![ADK Agentic RAG End-to-End Architecture](assets/e2e_architecture.svg)
 
@@ -61,7 +61,8 @@ The **ADK Agentic RAG + Knowledge Graph** platform is engineered as a modular, m
 | **Configuration** | `app/config.py` | Loads `.env`, validates `GOOGLE_API_KEY`, configures `DATABASE_URL`, `NEO4J_*`, `JWT_*`, `AGENT_MODEL`, and `GRAPH_EXTRACTION_MODEL`. |
 | **Database Layer** | `app/database.py` | Manages the Neon PostgreSQL `ThreadedConnectionPool` (with TCP keepalives, connection health checks, and URL normalization) and the Neo4j driver (`GraphDatabase.driver`). Automatically initializes `pgvector`, tables, HNSW/GIN indexes, and Neo4j constraints on startup. |
 | **Authentication** | `app/auth.py` | Implements `PBKDF2-HMAC-SHA256` password hashing (`260,000` iterations), `HS256` JWT signing/verification, user registration/login against the Neon `users` table, and the `get_current_user` FastAPI security dependency. |
-| **Format Parsers** | `app/parsers.py` | Dispatches uploaded files by extension (`.pdf`, `.docx`, `.xlsx`, `.xls`, `.pptx`, `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`, `.log`) to specialized text extractors. |
+| **Format Parsers** | `app/parsers.py` | Dispatches uploaded files by extension (`.pdf`, `.docx`, `.xlsx`, `.xls`, `.pptx`, `.txt`, `.md`, `.csv`, `.json`, `.xml`, `.html`, `.log`) to specialized text extractors and streams per-page PNG renders + `[0..1]` bounding boxes (`_extract_pdf_page_visual_payload`) during live ingestion. |
+| **Structured Logging** | `app/logging_config.py` | Provides `contextvars` correlation (`request_id`, `user_id`, `session_id`, `channel`), secret redaction, and rotating JSONL logs (`logs/app.jsonl`, `logs/errors.jsonl`) queryable via `GET /logs/recent`. |
 | **Semantic Chunker** | `app/chunking.py` | Splits extracted document text along markdown headers, paragraphs, and sentences (`chunk_size=1200`, `overlap=200`) to preserve semantic coherence. |
 | **Embeddings** | `app/embeddings.py` | Wraps `google-genai` `gemini-embedding-001` (`768` dimensions) with batching (`50` chunks per call) for high-throughput document ingestion and single-query embedding. |
 | **Vector & Hybrid Store** | `app/rag_store.py` | Executes Neon PostgreSQL CRUD (`add_document_chunks`, `get_document_preview`, `delete_document_chunks`, `list_user_documents`) and retrieval (`search_documents` pure vector cosine search and `hybrid_search_documents` combining `70%` vector similarity + `30%` `ts_rank_cd` full-text score). |
@@ -115,8 +116,10 @@ The **ADK Agentic RAG + Knowledge Graph** platform is engineered as a modular, m
         UI->>API: POST /documents/upload (multipart file + Bearer JWT)
         API->>Ingest: asyncio.to_thread(ingest_document)
 
-        Note over Ingest: Step 1 — Text Extraction
-        Ingest->>Ingest: parse_file(file_path) -> raw text
+        Note over Ingest: Step 1 — Live Dual-Pane Extraction
+        Ingest->>Ingest: PyMuPDF page PNG + bbox stream -> _ingestion_progress
+        UI->>API: GET /ingest/preview/page/{doc_id}/{page_num}
+        Ingest->>Ingest: Docling + Gemini Vision reconciliation -> extracted Markdown
 
         Note over Ingest: Step 2 — Semantic Chunking
         Ingest->>Ingest: chunk_text(text, size=1200, overlap=200)

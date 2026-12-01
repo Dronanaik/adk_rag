@@ -25,7 +25,8 @@ The FastAPI backend (`app/api.py`) exposes REST and WebSocket endpoints on `http
 |-------|---------------|------|---------|
 | **Health** | `GET /health` | Public | Server liveness & version check |
 | **Auth** | `POST /auth/signup`, `POST /auth/login`, `GET /auth/me` | Public / JWT | Neon user registration & `HS256` JWT issuance |
-| **Ingestion** | `GET /ingest/status`, `GET /ingest/progress`, `POST /documents/upload` | JWT | 5-step dual ingestion & 450ms telemetry |
+| **Ingestion** | `GET /ingest/status`, `GET /ingest/progress`, `GET /ingest/preview/page/{id}/{n}`, `POST /documents/upload` | JWT | 5-step dual ingestion, 450ms telemetry & live page PNGs |
+| **Observability** | `POST /logs/client`, `GET /logs/recent` | Public / JWT | Frontend error bridge & `X-Request-ID` JSONL log query |
 | **Documents** | `GET /documents`, `GET /documents/{id}/preview`, `DELETE /documents/{id}` | JWT | Workspace document listing, preview & cascade delete |
 | **Graph** | `GET /graph`, `GET /graph/entity/{entity_name}` | JWT | Neo4j entity topology & 1-hop neighborhood |
 | **Chat & Memory** | `POST /chat`, `GET /chat/sessions`, `GET /memories`, `POST /memories` | JWT | 5-tool ADK chat, persistent sessions & memories |
